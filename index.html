@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>バイオリズム計算（娯楽用途）</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .legend-physical  { color: #ef4444; }
+  .legend-emotional { color: #3b82f6; }
+  .legend-intel     { color: #10b981; }
+  .stripe { background: repeating-linear-gradient(45deg, #fee2e2, #fee2e2 6px, #fff 6px, #fff 12px); }
+</style>
+</head>
+<body class="bg-gradient-to-br from-sky-50 via-white to-emerald-50 text-slate-800 min-h-screen">
+<div class="max-w-5xl mx-auto p-4">
+  <header class="mb-3">
+    <h1 class="text-2xl md:text-3xl font-bold text-sky-800">バイオリズム計算</h1>
+    <p class="text-xs text-slate-600 mt-1">身体(23日) / 感情(28日) / 知性(33日) の正弦波モデル</p>
+    <div class="bg-red-50 border-l-4 border-red-500 p-3 mt-2 text-xs text-red-800 rounded" role="note">
+      <strong>重要な注記:</strong> バイオリズム説は<strong>科学的根拠が確認されていない疑似科学</strong>です。本アプリは<strong>娯楽用途</strong>で、計算結果は<strong>機械的な正弦波生成</strong>であり、<strong>医療判断・健康予測・運転判断・重要意思決定には絶対に使用しないでください</strong>。
+    </div>
+  </header>
+
+  <section aria-labelledby="input-h" class="bg-white/90 rounded-lg p-4 mb-4 shadow">
+    <h2 id="input-h" class="text-lg font-semibold mb-3 text-sky-800">入力</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div>
+        <label class="text-xs text-slate-600 block mb-1" for="nameInput">名前（任意・履歴用）</label>
+        <input id="nameInput" type="text" maxlength="20" placeholder="例: 太郎" class="w-full border border-slate-300 rounded p-1 text-sm" />
+      </div>
+      <div>
+        <label class="text-xs text-slate-600 block mb-1" for="birthInput">誕生日 <span class="text-red-600">*</span></label>
+        <input id="birthInput" type="date" class="w-full border border-slate-300 rounded p-1 text-sm" required />
+      </div>
+      <div>
+        <label class="text-xs text-slate-600 block mb-1" for="baseInput">基準日</label>
+        <input id="baseInput" type="date" class="w-full border border-slate-300 rounded p-1 text-sm" />
+      </div>
+    </div>
+    <div class="mt-3 flex flex-wrap gap-2">
+      <button id="calcBtn" class="bg-sky-700 hover:bg-sky-600 text-white rounded px-4 py-1 text-sm font-bold">計算</button>
+      <button id="todayBtn" class="bg-slate-500 hover:bg-slate-400 text-white rounded px-3 py-1 text-sm">基準日=今日</button>
+      <button id="saveBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white rounded px-3 py-1 text-sm">履歴に保存</button>
+    </div>
+    <p id="errMsg" class="mt-2 text-xs text-red-600" role="alert"></p>
+  </section>
+
+  <section id="resultSection" aria-labelledby="result-h" class="hidden bg-white/90 rounded-lg p-4 mb-4 shadow">
+    <h2 id="result-h" class="text-lg font-semibold mb-3 text-sky-800">計算結果</h2>
+    <p class="text-xs text-slate-600 mb-2">経過日数: <span id="elapsedDays" class="font-bold">—</span> 日</p>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2 mb-4">
+      <div class="border-l-4 border-red-500 bg-red-50 rounded p-3">
+        <div class="text-xs legend-physical font-bold">身体 (23日周期)</div>
+        <div class="text-2xl font-bold" id="valP">—</div>
+        <div class="text-xs" id="stateP">—</div>
+      </div>
+      <div class="border-l-4 border-blue-500 bg-blue-50 rounded p-3">
+        <div class="text-xs legend-emotional font-bold">感情 (28日周期)</div>
+        <div class="text-2xl font-bold" id="valE">—</div>
+        <div class="text-xs" id="stateE">—</div>
+      </div>
+      <div class="border-l-4 border-emerald-500 bg-emerald-50 rounded p-3">
+        <div class="text-xs legend-intel font-bold">知性 (33日周期)</div>
+        <div class="text-2xl font-bold" id="valI">—</div>
+        <div class="text-xs" id="stateI">—</div>
+      </div>
+    </div>
+
+    <h3 class="text-md font-semibold text-sky-800 mb-2">30日先までの推移</h3>
+    <div class="overflow-x-auto bg-slate-50 rounded border border-slate-200 p-2">
+      <svg id="chart" width="780" height="280" viewBox="0 0 780 280" role="img" aria-label="バイオリズム折れ線グラフ"></svg>
+    </div>
+    <div class="text-xs text-slate-600 mt-1">
+      <span class="legend-physical">━ 身体</span>
+      <span class="legend-emotional ml-3">━ 感情</span>
+      <span class="legend-intel ml-3">━ 知性</span>
+    </div>
+
+    <h3 class="text-md font-semibold text-sky-800 mt-4 mb-2">重要日（リズム交差日）— 今後30日</h3>
+    <ul id="crossList" class="text-xs space-y-1 max-h-40 overflow-auto"></ul>
+  </section>
+
+  <section aria-labelledby="hist-h" class="bg-white/80 rounded-lg p-4 mb-4 shadow">
+    <div class="flex justify-between items-center mb-2">
+      <h2 id="hist-h" class="text-lg font-semibold text-sky-800">履歴 (<span id="histCount">0</span>/5)</h2>
+      <button id="clearHist" class="text-xs bg-slate-300 hover:bg-slate-200 rounded px-2 py-1">クリア</button>
+    </div>
+    <ul id="histList" class="text-sm space-y-1"></ul>
+  </section>
+
+  <section aria-labelledby="explain-h" class="bg-white/80 rounded-lg p-4 mb-4 shadow">
+    <h2 id="explain-h" class="text-lg font-semibold text-sky-800 mb-2">計算式</h2>
+    <ul class="text-xs text-slate-700 space-y-1 list-disc pl-5">
+      <li>経過日数 d = (基準日 − 誕生日) の日数</li>
+      <li>身体: sin(2π × d / 23) × 100</li>
+      <li>感情: sin(2π × d / 28) × 100</li>
+      <li>知性: sin(2π × d / 33) × 100</li>
+      <li>判定: ±10% 以内 = 危険日（リズム反転点） / 正値 = 高調 / 負値 = 低調</li>
+    </ul>
+    <p class="text-xs text-red-700 mt-2"><strong>これは1950年代に提唱された仮説で、現代科学では再現性が確認されておらず、疑似科学と分類されています。</strong></p>
+  </section>
+
+  <footer class="text-center text-xs text-slate-600 mt-6 pb-4">
+    <p><strong>娯楽用途・占い結果は機械生成・科学的根拠なし</strong></p>
+    <p class="mt-1">全データはお使いの端末内（localStorage）に保存されます。外部送信は一切ありません。</p>
+  </footer>
+</div>
+
+<script>
+'use strict';
+
+const STORE = { hist: 'biorhythm.hist.v1' };
+
+function loadJSON(key, def) {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : def; }
+  catch(e) { return def; }
+}
+function saveJSON(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch(e){} }
+
+let history = loadJSON(STORE.hist, []);
+let currentInput = null;
+
+function parseDate(s) {
+  if (!s) return null;
+  const [y,m,d] = s.split('-').map(Number);
+  return new Date(y, m-1, d);
+}
+function fmtDate(dt) {
+  return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+}
+function diffDays(a, b) {
+  const ms = b.getTime() - a.getTime();
+  return Math.round(ms / 86400000);
+}
+
+function biorhythm(d) {
+  return {
+    p: Math.sin(2*Math.PI * d / 23) * 100,
+    e: Math.sin(2*Math.PI * d / 28) * 100,
+    i: Math.sin(2*Math.PI * d / 33) * 100
+  };
+}
+
+function stateLabel(v) {
+  if (Math.abs(v) <= 10) return { txt: '危険日（反転点）', cls: 'text-red-700 font-bold' };
+  if (v > 0) return { txt: '高調', cls: 'text-emerald-700' };
+  return { txt: '低調', cls: 'text-blue-700' };
+}
+
+function drawChart(birth, base) {
+  const svg = document.getElementById('chart');
+  svg.innerHTML = '';
+  const W = 780, H = 280, padL = 40, padR = 20, padT = 20, padB = 30;
+  const innerW = W - padL - padR;
+  const innerH = H - padT - padB;
+  const days = 30;
+
+  // axes
+  const axes = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  axes.setAttribute('stroke', '#94a3b8');
+  axes.setAttribute('stroke-width', '1');
+  // baseline (0)
+  const zeroY = padT + innerH/2;
+  axes.innerHTML = `
+    <line x1="${padL}" y1="${zeroY}" x2="${W-padR}" y2="${zeroY}" stroke="#cbd5e1" stroke-dasharray="3,3"/>
+    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H-padB}" stroke="#94a3b8"/>
+    <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#94a3b8"/>
+    <text x="${padL-4}" y="${padT+4}" font-size="10" fill="#475569" text-anchor="end">+100</text>
+    <text x="${padL-4}" y="${zeroY+3}" font-size="10" fill="#475569" text-anchor="end">0</text>
+    <text x="${padL-4}" y="${H-padB+0}" font-size="10" fill="#475569" text-anchor="end">-100</text>
+  `;
+  svg.appendChild(axes);
+
+  // ±10% danger band
+  const dangerTop = padT + innerH/2 - (innerH/2)*0.1;
+  const dangerBot = padT + innerH/2 + (innerH/2)*0.1;
+  const danger = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  danger.setAttribute('x', padL);
+  danger.setAttribute('y', dangerTop);
+  danger.setAttribute('width', innerW);
+  danger.setAttribute('height', dangerBot - dangerTop);
+  danger.setAttribute('fill', '#fecaca');
+  danger.setAttribute('opacity', '0.35');
+  svg.appendChild(danger);
+
+  function yFor(v) { return padT + innerH/2 - (v/100)*(innerH/2); }
+  function xFor(i) { return padL + (i/days)*innerW; }
+
+  const dBase = diffDays(birth, base);
+
+  const series = { p: [], e: [], i: [] };
+  for (let n=0; n<=days; n++) {
+    const d = dBase + n;
+    const r = biorhythm(d);
+    series.p.push({x: xFor(n), y: yFor(r.p), v: r.p, day: n});
+    series.e.push({x: xFor(n), y: yFor(r.e), v: r.e, day: n});
+    series.i.push({x: xFor(n), y: yFor(r.i), v: r.i, day: n});
+  }
+
+  function path(arr) { return arr.map((p,i) => (i===0?'M':'L')+p.x.toFixed(1)+','+p.y.toFixed(1)).join(' '); }
+  const colors = { p: '#ef4444', e: '#3b82f6', i: '#10b981' };
+  ['p','e','i'].forEach(k => {
+    const pth = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    pth.setAttribute('d', path(series[k]));
+    pth.setAttribute('fill', 'none');
+    pth.setAttribute('stroke', colors[k]);
+    pth.setAttribute('stroke-width', '2');
+    svg.appendChild(pth);
+  });
+
+  // x-axis labels every 5 days
+  for (let n=0; n<=days; n+=5) {
+    const lbl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    lbl.setAttribute('x', xFor(n));
+    lbl.setAttribute('y', H-padB+12);
+    lbl.setAttribute('font-size', '10');
+    lbl.setAttribute('fill', '#475569');
+    lbl.setAttribute('text-anchor', 'middle');
+    lbl.textContent = '+' + n + 'd';
+    svg.appendChild(lbl);
+  }
+
+  // today marker
+  const todayLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  todayLine.setAttribute('x1', xFor(0));
+  todayLine.setAttribute('x2', xFor(0));
+  todayLine.setAttribute('y1', padT);
+  todayLine.setAttribute('y2', H-padB);
+  todayLine.setAttribute('stroke', '#7c3aed');
+  todayLine.setAttribute('stroke-width', '1');
+  todayLine.setAttribute('stroke-dasharray', '2,3');
+  svg.appendChild(todayLine);
+  const todayLbl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  todayLbl.setAttribute('x', xFor(0)+3);
+  todayLbl.setAttribute('y', padT+12);
+  todayLbl.setAttribute('font-size', '10');
+  todayLbl.setAttribute('fill', '#7c3aed');
+  todayLbl.textContent = '基準日';
+  svg.appendChild(todayLbl);
+
+  return series;
+}
+
+function findCrossings(birth, base) {
+  const out = [];
+  const baseDiff = diffDays(birth, base);
+  for (let n=0; n<=30; n++) {
+    const d = baseDiff + n;
+    const r = biorhythm(d);
+    const dt = new Date(base.getTime() + n*86400000);
+    const dangers = [];
+    if (Math.abs(r.p) <= 10) dangers.push('身体');
+    if (Math.abs(r.e) <= 10) dangers.push('感情');
+    if (Math.abs(r.i) <= 10) dangers.push('知性');
+    if (dangers.length > 0) {
+      out.push({ date: fmtDate(dt), dayOffset: n, dangers, values: r });
+    }
+  }
+  return out;
+}
+
+function calc() {
+  const birthStr = document.getElementById('birthInput').value;
+  const baseStr  = document.getElementById('baseInput').value;
+  const err = document.getElementById('errMsg');
+  err.textContent = '';
+  if (!birthStr) { err.textContent = '誕生日を入力してください。'; return; }
+  const birth = parseDate(birthStr);
+  const base  = baseStr ? parseDate(baseStr) : new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+  if (birth > base) { err.textContent = '誕生日は基準日より前である必要があります。'; return; }
+
+  const d = diffDays(birth, base);
+  const r = biorhythm(d);
+  document.getElementById('elapsedDays').textContent = d.toLocaleString();
+  document.getElementById('valP').textContent = r.p.toFixed(1) + '%';
+  document.getElementById('valE').textContent = r.e.toFixed(1) + '%';
+  document.getElementById('valI').textContent = r.i.toFixed(1) + '%';
+  const sp = stateLabel(r.p);
+  const se = stateLabel(r.e);
+  const si = stateLabel(r.i);
+  const elP = document.getElementById('stateP');
+  const elE = document.getElementById('stateE');
+  const elI = document.getElementById('stateI');
+  elP.textContent = sp.txt; elP.className = 'text-xs ' + sp.cls;
+  elE.textContent = se.txt; elE.className = 'text-xs ' + se.cls;
+  elI.textContent = si.txt; elI.className = 'text-xs ' + si.cls;
+
+  drawChart(birth, base);
+
+  const cross = findCrossings(birth, base);
+  const ul = document.getElementById('crossList');
+  ul.innerHTML = '';
+  if (cross.length === 0) {
+    const li = document.createElement('li');
+    li.className = 'text-slate-500';
+    li.textContent = '今後30日間に危険日（リズム反転点）はありません。';
+    ul.appendChild(li);
+  } else {
+    cross.forEach(c => {
+      const li = document.createElement('li');
+      li.className = 'bg-red-50 border border-red-200 rounded px-2 py-1';
+      li.textContent = `${c.date} (+${c.dayOffset}日): ${c.dangers.join('・')} が反転点付近`;
+      ul.appendChild(li);
+    });
+  }
+
+  document.getElementById('resultSection').classList.remove('hidden');
+  currentInput = { name: document.getElementById('nameInput').value.trim() || '名前なし', birth: birthStr, base: baseStr || fmtDate(base) };
+}
+
+function renderHistory() {
+  const ul = document.getElementById('histList');
+  document.getElementById('histCount').textContent = history.length;
+  ul.innerHTML = '';
+  history.forEach((h, i) => {
+    const li = document.createElement('li');
+    li.className = 'flex justify-between items-center bg-white rounded px-2 py-1 border border-slate-200';
+    li.innerHTML = `<span class="text-xs"><span class="font-bold">${h.name}</span> 誕生日:${h.birth}</span>`;
+    const div = document.createElement('div');
+    div.className = 'flex gap-1';
+    const btnL = document.createElement('button');
+    btnL.className = 'text-xs bg-sky-300 hover:bg-sky-200 rounded px-2 py-0.5';
+    btnL.textContent = '読込';
+    btnL.addEventListener('click', () => {
+      document.getElementById('nameInput').value = h.name === '名前なし' ? '' : h.name;
+      document.getElementById('birthInput').value = h.birth;
+      document.getElementById('baseInput').value = fmtDate(new Date());
+      calc();
+    });
+    const btnD = document.createElement('button');
+    btnD.className = 'text-xs bg-slate-300 hover:bg-slate-200 rounded px-2 py-0.5';
+    btnD.textContent = '削除';
+    btnD.addEventListener('click', () => {
+      history.splice(i, 1);
+      saveJSON(STORE.hist, history);
+      renderHistory();
+    });
+    div.appendChild(btnL);
+    div.appendChild(btnD);
+    li.appendChild(div);
+    ul.appendChild(li);
+  });
+}
+
+function saveCurrent() {
+  if (!currentInput) { alert('まず計算してください。'); return; }
+  if (history.length >= 5) { alert('履歴は5件までです。古いものを削除してください。'); return; }
+  if (history.some(h => h.name === currentInput.name && h.birth === currentInput.birth)) {
+    alert('同じ名前・誕生日の履歴が既にあります。');
+    return;
+  }
+  history.unshift({ name: currentInput.name, birth: currentInput.birth });
+  saveJSON(STORE.hist, history);
+  renderHistory();
+}
+
+document.getElementById('calcBtn').addEventListener('click', calc);
+document.getElementById('todayBtn').addEventListener('click', () => {
+  document.getElementById('baseInput').value = fmtDate(new Date());
+});
+document.getElementById('saveBtn').addEventListener('click', saveCurrent);
+document.getElementById('clearHist').addEventListener('click', () => {
+  if (confirm('履歴をすべて削除しますか？')) {
+    history = [];
+    saveJSON(STORE.hist, history);
+    renderHistory();
+  }
+});
+
+// default base = today
+document.getElementById('baseInput').value = fmtDate(new Date());
+renderHistory();
+</script>
+</body>
+</html>
